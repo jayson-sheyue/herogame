@@ -37,11 +37,60 @@ def _write_json(path: Path, data: dict) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+# Keep unfinished fighters out of the selectable index.  Their source folders stay
+# intact so an asset pack can complete them and re-enable them deliberately.
+SKIP_HEROES = {
+    "nurhaci_13_armors",
+    "id_1786855456",
+    "id_1786858227",
+    "id_1786873022",
+    "id_1788846740",
+    "idle_fx",
+}
+
+
+CORE_MOVE_SPRITES = (
+    "idle",
+    "walk",
+    "jump",
+    "attack",
+    "air_attack",
+    "attack_up",
+    "attack_down",
+    "hurt",
+    "guard",
+    "skill",
+    "super",
+)
+
+
+def _is_complete_hero(hero_dir: Path) -> bool:
+    """Only publish fighters that can enter and respond in a battle."""
+    try:
+        fighter = json.loads((hero_dir / "fighter.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    sprites = fighter.get("sprites") if isinstance(fighter, dict) else None
+    if not isinstance(sprites, dict):
+        return False
+    for move in CORE_MOVE_SPRITES:
+        spec = sprites.get(move)
+        file = spec.get("file") if isinstance(spec, dict) else ""
+        if not isinstance(file, str) or not file or not (hero_dir / file).is_file():
+            return False
+    for move in (fighter.get("moves") or {}).values():
+        projectile = move.get("projectile") if isinstance(move, dict) else None
+        file = projectile.get("file") if isinstance(projectile, dict) else ""
+        if file and (not isinstance(file, str) or not (hero_dir / file).is_file()):
+            return False
+    return True
+
+
 def refresh_index(assets: Path) -> dict:
     heroes = sorted(
         p.parent.name
         for p in assets.glob("heroes/*/fighter.json")
-        if p.is_file()
+        if p.is_file() and p.parent.name not in SKIP_HEROES and _is_complete_hero(p.parent)
     )
     stages = sorted(
         p.parent.name
