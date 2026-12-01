@@ -78,6 +78,8 @@ def validate(site: Path):
         text = path.read_text(encoding="utf-8")
         for url in re.findall(r'(?:src|href)="([^"]+)"|url\("([^"]+)"\)', text):
             url = (url[0] or url[1]).split("?")[0]
+            if url.startswith(("http://", "https://", "//", "data:")):
+                continue
             if not (path.parent / url).is_file():
                 raise ValueError(f"Missing page dependency: {url}")
     return {"files": len(files), "bytes": total}
